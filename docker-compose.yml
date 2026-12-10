@@ -23,6 +23,8 @@ services:
     environment:
       DATABASE_URL: postgres://lab:lab@postgres:5432/ecommerce
       RUN_MIGRATIONS: 'true'
+      # Gateway falso rodando no host (npm run gateway)
+      GATEWAY_URL: http://host.docker.internal:4000
       PORT: '3000'
     ports:
       - '3000:3000'

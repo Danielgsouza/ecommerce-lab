@@ -49,8 +49,8 @@ export default tseslint.config(
     },
   },
   {
-    // Testes e scripts lidam com JSON de respostas HTTP: `any` é aceitável ali.
-    files: ['test/**/*.ts', 'scripts/**/*.ts', 'src/**/*.spec.ts'],
+    // Testes, scripts e ferramentas lidam com JSON de respostas HTTP: `any` é aceitável ali.
+    files: ['test/**/*.ts', 'scripts/**/*.ts', 'tools/**/*.ts', 'src/**/*.spec.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
