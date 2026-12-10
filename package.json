@@ -1,0 +1,53 @@
+{
+  "name": "ecommerce-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Laboratório de system design e sistemas distribuídos: um e-commerce que evolui por fases (fase 1: monólito modular)",
+  "scripts": {
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "start:dev": "nest start --watch",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "lab:oversell": "tsx scripts/oversell-lab.ts",
+    "test": "npm run test:unit && npm run test:e2e",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "jest --config test/jest-unit.json",
+    "test:e2e": "jest --config test/jest-e2e.json --runInBand",
+    "test:cov": "jest --config test/jest-unit.json --coverage",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.14.0",
+    "@types/pg": "^8.11.10",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "jest": "^29.7.0",
+    "prettier": "^3.10.2",
+    "ts-jest": "^29.2.5",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}
