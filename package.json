@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "Laboratório de system design e sistemas distribuídos: um e-commerce que evolui por fases (fase 1: monólito modular)",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
@@ -38,7 +41,7 @@
     "@nestjs/testing": "^11.0.0",
     "@types/express": "^5.0.6",
     "@types/jest": "^29.5.12",
-    "@types/node": "^20.14.0",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.11.10",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.2.0",

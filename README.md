@@ -41,7 +41,7 @@ Essas regras fazem a fase 4 (separar em serviços) virar quase só "recortar e c
 
 ## Como rodar
 
-Pré-requisitos: Node 20+ e Docker Desktop.
+Pré-requisitos: Node 24 LTS (veja `.nvmrc`) e Docker Desktop.
 
 ```bash
 npm install

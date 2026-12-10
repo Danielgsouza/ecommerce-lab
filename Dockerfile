@@ -1,13 +1,13 @@
 # Build multi-stage: a imagem final só tem o JS compilado e as dependências de produção.
 # É esta imagem que vai para o ECR/ECS na fase de cloud.
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM node:20-alpine
+FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package*.json ./
