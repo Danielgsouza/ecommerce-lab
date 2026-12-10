@@ -22,7 +22,9 @@
     "test:unit": "jest --config test/jest-unit.json",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
     "test:cov": "jest --config test/jest-unit.json --coverage",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run build && npm test"
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run build && npm test",
+    "gateway": "tsx tools/fake-gateway/main.ts",
+    "lab:payments": "tsx scripts/payments-lab.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

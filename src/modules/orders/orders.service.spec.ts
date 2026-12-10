@@ -1,3 +1,4 @@
+import type { Env } from '../../shared/config/env';
 import type { DatabaseService, Tx } from '../../shared/database/database.service';
 import { InsufficientStockError, InventoryService, ReservedLine } from '../inventory';
 import { OrdersService } from './orders.service';
@@ -24,7 +25,8 @@ function setup(lines: ReservedLine[] | Error) {
     ),
   } as unknown as InventoryService;
 
-  return { service: new OrdersService(db, inventory), queries, inventory, db };
+  const config = { stockStrategy: 'atomic' } as Env;
+  return { service: new OrdersService(db, inventory, config), queries, inventory, db };
 }
 
 describe('OrdersService.create', () => {

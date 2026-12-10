@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
-import { databaseUrl } from './config';
+import { InjectConfig } from '../config/config.module';
+import type { Env } from '../config/env';
 
 /**
  * Uma transação aberta. Os módulos recebem `Tx` para participar de uma transação
@@ -14,10 +15,11 @@ export type Tx = PoolClient;
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
-  private readonly pool = new Pool({
-    connectionString: databaseUrl(),
-    max: Number(process.env.DB_POOL_SIZE ?? 20),
-  });
+  private readonly pool: Pool;
+
+  constructor(@InjectConfig() config: Env) {
+    this.pool = new Pool({ connectionString: config.databaseUrl, max: config.dbPoolSize });
+  }
 
   query<T extends QueryResultRow = QueryResultRow>(
     text: string,
@@ -44,4 +46,12 @@ export class DatabaseService implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.pool.end();
   }
+}
+
+/** Qualquer coisa que executa SQL: o pool (DatabaseService) ou uma transação (Tx). */
+export interface Queryable {
+  query<T extends QueryResultRow = QueryResultRow>(
+    text: string,
+    params?: unknown[],
+  ): Promise<QueryResult<T>>;
 }

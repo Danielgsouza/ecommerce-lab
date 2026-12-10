@@ -6,7 +6,7 @@ Cada fase existe para resolver um problema real, com números de antes e depois.
 > O objetivo não é uma loja completa. É o **fluxo de pedido**: carrinho → pedido → estoque →
 > pagamento → confirmação. É nele que estão os problemas difíceis.
 
-## Fase atual: 1. Monólito modular
+## Fase atual: 2. Pagamentos (sobre o monólito modular)
 
 ```
 src/
@@ -14,19 +14,27 @@ src/
 ├── app.module.ts
 ├── health/                      # GET /health (usado por load balancer / ECS)
 ├── shared/
-│   ├── config/                  # validação das variáveis de ambiente (fail fast)
+│   ├── config/                  # configuração validada no boot e injetada (fail fast)
 │   ├── database/                # pool do pg, transações, migrator
+│   ├── idempotency/             # Idempotency-Key: dois modos (transacional e em fases)
 │   └── http/                    # tradução de erros de domínio → HTTP
 └── modules/
     ├── inventory/               # Estoque: schema "inventory"
     │   ├── index.ts             # ← API pública do módulo (única porta de entrada)
     │   ├── inventory.service.ts
     │   └── stock-strategies.ts  # 4 formas de baixar estoque (1 errada de propósito)
-    └── orders/                  # Pedidos: schema "orders"
-        ├── index.ts
-        └── orders.service.ts    # cria pedido + reserva estoque na MESMA transação
+    ├── orders/                  # Pedidos: schema "orders"
+    │   ├── index.ts
+    │   ├── orders.service.ts    # cria pedido + reserva estoque na MESMA transação
+    │   └── order-expiry.worker.ts # expira pedidos não pagos (SKIP LOCKED)
+    └── payments/                # Pagamentos: schema "payments"
+        ├── payments.service.ts  # fluxo assíncrono, webhooks, pagamento único por pedido
+        ├── payment-state.ts     # máquina de estados (função pura)
+        ├── payment-gateway.client.ts # timeout + retry com backoff e jitter
+        └── webhook-signature.ts # HMAC + timestamp + comparação em tempo constante
+tools/fake-gateway/              # gateway de pagamento FALSO, com caos configurável
 db/migrations/                   # SQL puro, aplicado em ordem
-scripts/oversell-lab.ts          # laboratório de concorrência
+scripts/                        # laboratórios: overselling e pagamentos
 test/                            # e2e contra Postgres real (banco _test isolado)
 docs/adr/                        # registro das decisões de arquitetura
 ```
@@ -48,6 +56,7 @@ npm install
 cp .env.example .env
 npm run db:up          # Postgres na porta 55432
 npm run db:migrate
+npm run gateway        # gateway de pagamento falso em http://localhost:4000 (outro terminal)
 npm run start:dev      # API em http://localhost:3000
 ```
 
@@ -72,11 +81,11 @@ docker compose --profile full up --build
 
 ### Estratégia de testes
 
-| Camada         | Onde                 | O que testa                                                                                         | Por quê                                               |
-| -------------- | -------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **Unitário**   | `src/**/*.spec.ts`   | Lógica sem I/O: validação de entrada e de env, cálculo de total, ordem dos locks, tradução de erros | Feedback em segundos; roda a cada mudança             |
-| **Integração** | `test/*.e2e-spec.ts` | API HTTP + Postgres real: concorrência, rollback, deadlock, 404/409/400                             | Concorrência e transações **não se testam com mocks** |
-| **Lab/carga**  | `scripts/`, k6       | Comportamento sob carga e números para os ADRs                                                      | Teste diz se está certo; carga diz se aguenta         |
+| Camada         | Onde                 | O que testa                                                                                                                                  | Por quê                                               |
+| -------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Unitário**   | `src/**/*.spec.ts`   | Lógica sem I/O: validação de entrada e de env, cálculo de total, ordem dos locks, tradução de erros                                          | Feedback em segundos; roda a cada mudança             |
+| **Integração** | `test/*.e2e-spec.ts` | API HTTP + Postgres real + gateway falso (HTTP): concorrência, rollback, deadlock, idempotência, timeouts, webhooks duplicados/fora de ordem | Concorrência e transações **não se testam com mocks** |
+| **Lab/carga**  | `scripts/`, k6       | Comportamento sob carga e números para os ADRs                                                                                               | Teste diz se está certo; carga diz se aguenta         |
 
 - Os e2e usam um banco **separado** (`ecommerce_test`), criado, migrado e limpo automaticamente
   em `test/global-setup.ts`. Rodar os testes nunca mexe nos seus dados de desenvolvimento.
@@ -106,16 +115,34 @@ CI verde + ADR com a decisão e os números medidos + README atualizado.
 
 ## API
 
-| Método | Rota                      | Descrição                                                                   |
-| ------ | ------------------------- | --------------------------------------------------------------------------- |
-| `POST` | `/products`               | `{ name, priceCents, stock }`                                               |
-| `GET`  | `/products/:id`           |                                                                             |
-| `POST` | `/orders?strategy=atomic` | `{ items: [{ productId, quantity }] }`. `strategy` é opcional (laboratório) |
-| `GET`  | `/orders/:id`             |                                                                             |
-| `GET`  | `/health`                 |                                                                             |
+| Método | Rota                        | Descrição                                                                                       |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| `POST` | `/products`                 | `{ name, priceCents, stock }`                                                                   |
+| `GET`  | `/products/:id`             |                                                                                                 |
+| `POST` | `/orders?strategy=atomic`   | `{ items: [{ productId, quantity }] }`. `strategy` é opcional (laboratório)                     |
+| `GET`  | `/orders/:id`               |                                                                                                 |
+| `POST` | `/orders/:id/payments`      | `{ paymentMethod }`. **Exige `Idempotency-Key`**. Responde **202**: o resultado vem por webhook |
+| `GET`  | `/payments/:id`             | Status do pagamento: `PENDING`, `SUCCEEDED`, `FAILED`, `REFUND_PENDING`                         |
+| `POST` | `/webhooks/payment-gateway` | Chamado pelo gateway. Exige assinatura `gateway-signature` válida                               |
+| `GET`  | `/health`                   |                                                                                                 |
 
-Erros de domínio voltam como `{ error, message, details }`: `INSUFFICIENT_STOCK` (409),
-`CONCURRENCY_CONFLICT` (409), `PRODUCT_NOT_FOUND` / `ORDER_NOT_FOUND` (404).
+`POST /orders` aceita `Idempotency-Key` opcional. Respostas repetidas vêm com o header
+`Idempotent-Replayed: true`.
+
+Erros de domínio voltam como `{ error, message, details }`: `INSUFFICIENT_STOCK`, `CONCURRENCY_CONFLICT`,
+`ORDER_NOT_PAYABLE`, `IDEMPOTENCY_IN_PROGRESS` (409); `IDEMPOTENCY_KEY_REUSED` (422);
+`IDEMPOTENCY_KEY_REQUIRED`, `INVALID_IDEMPOTENCY_KEY` (400); `INVALID_WEBHOOK_SIGNATURE` (401);
+`PRODUCT_NOT_FOUND`, `ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND` (404).
+
+### Ciclo de vida
+
+```
+Pedido:     PENDING_PAYMENT ──pagamento aprovado──▶ PAID
+                   └────────prazo expirou─────────▶ CANCELLED (estoque devolvido)
+
+Pagamento:  PENDING ──payment.succeeded──▶ SUCCEEDED  (ou REFUND_PENDING se o pedido já expirou)
+               └──────payment.failed─────▶ FAILED     (o pedido continua pagável)
+```
 
 ## Laboratório 1: overselling
 
@@ -144,12 +171,39 @@ foram vendidos, recusados, se houve overselling e se a conta fecha.
 4. Tire a ordenação por `productId` em `InventoryService.reserve` e rode o teste de deadlock.
 5. Teste de carga com [k6](https://k6.io): qual é o p99 de `POST /orders`?
 
+## Laboratório 2: pagamentos que falham
+
+Em três terminais: `npm run gateway`, `npm run start:dev` e `npm run lab:payments`.
+
+O lab roda cenários de falha reais e mostra quantas vezes o cliente foi **realmente cobrado**:
+
+| Cenário                          | O que acontece                                         | Quem protege                    |
+| -------------------------------- | ------------------------------------------------------ | ------------------------------- |
+| clique duplo (20× a mesma chave) | 1 executa, as outras recebem 409 ou a resposta gravada | `IdempotencyService`            |
+| 20 abas (chaves diferentes)      | todas recebem o mesmo pagamento                        | índice único parcial no banco   |
+| gateway instável (`pm_flaky`)    | 503 → retry com a mesma chave                          | retry + idempotência do gateway |
+| resposta perdida na rede         | API não sabe o resultado e deixa `PENDING`             | webhook resolve                 |
+| webhooks duplicados              | o mesmo evento chega 2×                                | PK `webhook_events.event_id`    |
+| webhooks fora de ordem           | "processing" chega depois de "succeeded"               | máquina de estados              |
+
+Métodos de teste do gateway: `pm_ok`, `pm_declined`, `pm_flaky`, `pm_slow`. O caos dos webhooks
+é configurado por variáveis `CHAOS_*` (veja `.env.example`) ou em `POST /v1/_chaos` no gateway.
+
+**Exercícios:**
+
+1. Remova o índice `one_active_payment_per_order` (nova migration) e rode o cenário "20 abas". O que acontece?
+2. Mude `PaymentsService.pay` para marcar `FAILED` quando o gateway dá timeout e rode o
+   cenário "resposta perdida". Por que isso seria um bug caro em produção?
+3. Implemente um **job de reconciliação**: pagamentos `PENDING` há mais de 10 min consultam
+   `GET /v1/charges/:id` no gateway. (Dica: guarde o charge id, ou busque pela chave.)
+4. Troque `timingSafeEqual` por `===` na verificação de assinatura e explique o risco no ADR.
+
 ## Roadmap
 
 | Fase     | Tema              | Conceitos                                                                                                                             |
 | -------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **1** ✅ | Monólito modular  | fronteiras de módulo, transações ACID, concorrência, locks, deadlock                                                                  |
-| 2        | Pagamentos        | gateway falso com falhas, **idempotency keys**, webhooks duplicados/fora de ordem, máquina de estados do pedido, expiração de reserva |
+| **2** ✅ | Pagamentos        | gateway falso com falhas, **idempotency keys**, webhooks duplicados/fora de ordem, máquina de estados do pedido, expiração de reserva |
 | 3        | Eventos           | **outbox pattern**, broker (RabbitMQ/Kafka), consumidores idempotentes, retry + dead-letter queue, notificações                       |
 | 4        | Microserviços     | separar Estoque e Pagamentos (um deles em **Go**), banco por serviço, **saga** (orquestrada vs coreografada), compensação             |
 | 5        | Leitura em escala | cache (Redis), réplica de leitura, busca, **CQRS**                                                                                    |

@@ -14,7 +14,7 @@ async function bootstrap() {
   if (env.runMigrations) {
     await runMigrations(env.databaseUrl, (m) => logger.log(m));
   }
-  const app = configureApp(await NestFactory.create(AppModule));
+  const app = configureApp(await NestFactory.create(AppModule, { rawBody: true }));
   await app.listen(env.port);
   logger.log(`API ouvindo em http://localhost:${env.port}`);
 }

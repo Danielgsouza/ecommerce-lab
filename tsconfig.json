@@ -19,5 +19,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node", "jest"]
   },
-  "include": ["src", "scripts", "test"]
+  "include": ["src", "scripts", "test", "tools"]
 }

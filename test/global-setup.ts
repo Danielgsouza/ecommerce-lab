@@ -24,7 +24,10 @@ export default async function globalSetup(): Promise<void> {
   const db = new Client({ connectionString: testUrl.toString() });
   await db.connect();
   try {
-    await db.query('TRUNCATE orders.order_items, orders.orders, inventory.products');
+    await db.query(
+      `TRUNCATE payments.webhook_events, payments.payments, platform.idempotency_keys,
+               orders.order_items, orders.orders, inventory.products`,
+    );
   } finally {
     await db.end();
   }

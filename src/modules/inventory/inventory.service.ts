@@ -70,19 +70,35 @@ export class InventoryService {
     items: ReservationItem[],
     strategy: StockStrategy,
   ): Promise<ReservedLine[]> {
-    // 1) Junta itens repetidos do mesmo produto.
-    const merged = new Map<string, number>();
-    for (const i of items) merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.quantity);
-
-    // 2) Trava sempre na mesma ordem (por id). Sem isso, o pedido A trava X e espera Y,
-    //    o pedido B trava Y e espera X: deadlock.
-    const ordered = [...merged.entries()].sort(([a], [b]) => a.localeCompare(b));
-
     const reserve = reserveWith[strategy];
     const lines: ReservedLine[] = [];
-    for (const [productId, quantity] of ordered) {
+    for (const [productId, quantity] of mergeInLockOrder(items)) {
       lines.push(await reserve(tx, productId, quantity));
     }
     return lines;
   }
+
+  /**
+   * Devolve ao estoque o que foi reservado (pedido expirado ou cancelado).
+   * É a "ação compensatória" da reserva: na fase 4, numa saga, ela vira um evento.
+   */
+  async release(tx: Tx, items: ReservationItem[]): Promise<void> {
+    for (const [productId, quantity] of mergeInLockOrder(items)) {
+      await tx.query(
+        'UPDATE inventory.products SET stock = stock + $2, updated_at = now() WHERE id = $1',
+        [productId, quantity],
+      );
+    }
+  }
+}
+
+/**
+ * 1) Junta itens repetidos do mesmo produto.
+ * 2) Ordena por id: as linhas são sempre travadas na mesma ordem. Sem isso, o pedido A
+ *    trava X e espera Y, o pedido B trava Y e espera X: deadlock.
+ */
+function mergeInLockOrder(items: ReservationItem[]): [string, number][] {
+  const merged = new Map<string, number>();
+  for (const i of items) merged.set(i.productId, (merged.get(i.productId) ?? 0) + i.quantity);
+  return [...merged.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
