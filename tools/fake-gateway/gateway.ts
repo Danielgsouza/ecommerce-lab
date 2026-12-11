@@ -35,6 +35,8 @@ export interface Chaos {
    * Simula "o servidor fez, mas a resposta se perdeu na rede": o pior caso possível.
    */
   loseResponses: boolean;
+  /** As próximas N requisições de reembolso respondem 503. */
+  refundFailures: number;
 }
 
 export interface FakeGatewayOptions {
@@ -62,6 +64,8 @@ export interface GatewayStats {
   chargesCreated: number;
   webhookDeliveries: number;
   webhookRejections: number;
+  refundRequests: number;
+  refundsCreated: number;
 }
 
 export interface FakeGateway {
@@ -80,6 +84,7 @@ const DEFAULT_CHAOS: Chaos = {
   reverseWebhookOrder: false,
   slowResponseMs: 3000,
   loseResponses: false,
+  refundFailures: 0,
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -104,7 +109,10 @@ export async function startFakeGateway(options: FakeGatewayOptions): Promise<Fak
     chargesCreated: 0,
     webhookDeliveries: 0,
     webhookRejections: 0,
+    refundRequests: 0,
+    refundsCreated: 0,
   };
+  const refundsByKey = new Map<string, { id: string; chargeId: string; amountCents: number }>();
 
   const publicCharge = ({ requestHash: _hash, ...charge }: Charge) => charge;
 
@@ -246,10 +254,41 @@ export async function startFakeGateway(options: FakeGatewayOptions): Promise<Fak
     send(res, 201, publicCharge(charge));
   }
 
+  /** Reembolso: idempotente pela chave, como a cobrança. */
+  async function createRefund(
+    req: IncomingMessage,
+    res: ServerResponse,
+    chargeId: string,
+  ): Promise<void> {
+    stats.refundRequests++;
+    const key = req.headers['idempotency-key'];
+    if (typeof key !== 'string' || !key)
+      return send(res, 400, { error: 'idempotency_key_required' });
+    await readJson(req);
+
+    const existing = refundsByKey.get(key);
+    if (existing) return send(res, 200, existing);
+    if (chaos.refundFailures > 0) {
+      chaos.refundFailures--;
+      return send(res, 503, { error: 'service_unavailable' });
+    }
+    const charge = byId.get(chargeId);
+    if (!charge) return send(res, 404, { error: 'charge_not_found' });
+    if (charge.status !== 'succeeded') return send(res, 409, { error: 'charge_not_refundable' });
+
+    const created = { id: `re_${randomUUID()}`, chargeId, amountCents: charge.amountCents };
+    refundsByKey.set(key, created);
+    stats.refundsCreated++;
+    send(res, 201, created);
+  }
+
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://gateway');
     const handle = async () => {
       if (req.method === 'POST' && url.pathname === '/v1/charges') return createCharge(req, res);
+
+      const refund = /^\/v1\/charges\/([\w-]+)\/refunds$/.exec(url.pathname);
+      if (req.method === 'POST' && refund) return createRefund(req, res, refund[1]);
 
       const match = /^\/v1\/charges\/([\w-]+)$/.exec(url.pathname);
       if (req.method === 'GET' && match) {

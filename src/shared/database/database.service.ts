@@ -16,8 +16,11 @@ export type Tx = PoolClient;
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
   private readonly pool: Pool;
+  private readonly extraPools: Pool[] = [];
+  private readonly connectionString: string;
 
   constructor(@InjectConfig() config: Env) {
+    this.connectionString = config.databaseUrl;
     this.pool = new Pool({ connectionString: config.databaseUrl, max: config.dbPoolSize });
   }
 
@@ -43,8 +46,19 @@ export class DatabaseService implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Pool separado para trabalho de fundo (relay do outbox, jobs). Se o trabalho de
+   * fundo dividir o pool com as requisições HTTP, sob carga as requisições ocupam
+   * todas as conexões e o trabalho de fundo fica parado na fila (pool starvation).
+   */
+  dedicatedPool(max: number): Queryable {
+    const pool = new Pool({ connectionString: this.connectionString, max });
+    this.extraPools.push(pool);
+    return pool;
+  }
+
   async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
+    await Promise.all([this.pool, ...this.extraPools].map((p) => p.end()));
   }
 }
 

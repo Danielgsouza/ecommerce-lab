@@ -16,6 +16,20 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: lab
+      RABBITMQ_DEFAULT_PASS: lab
+    ports:
+      - '5672:5672' # AMQP (a aplicação)
+      - '15672:15672' # painel de administração: http://localhost:15672 (lab / lab)
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   # API em container. Sobe só com: docker compose --profile full up --build
   api:
     build: .
@@ -25,6 +39,7 @@ services:
       RUN_MIGRATIONS: 'true'
       # Gateway falso rodando no host (npm run gateway)
       GATEWAY_URL: http://host.docker.internal:4000
+      RABBITMQ_URL: amqp://lab:lab@rabbitmq:5672
       PORT: '3000'
     ports:
       - '3000:3000'

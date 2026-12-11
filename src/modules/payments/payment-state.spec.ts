@@ -10,7 +10,7 @@ describe('decideTransition (máquina de estados do pagamento)', () => {
   });
 
   // Eventos atrasados ou fora de ordem nunca mudam um estado final.
-  it.each<PaymentStatus>(['SUCCEEDED', 'FAILED', 'REFUND_PENDING'])(
+  it.each<PaymentStatus>(['SUCCEEDED', 'FAILED', 'REFUND_PENDING', 'REFUNDED'])(
     '%s é final: ignora qualquer evento',
     (current) => {
       for (const event of ['payment.processing', 'payment.succeeded', 'payment.failed'] as const) {

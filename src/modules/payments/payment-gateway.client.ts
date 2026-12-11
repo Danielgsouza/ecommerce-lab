@@ -16,6 +16,12 @@ export interface Charge {
   status: 'processing' | 'succeeded' | 'failed';
 }
 
+export interface Refund {
+  id: string;
+  chargeId: string;
+  amountCents: number;
+}
+
 export interface RetryOptions {
   timeoutMs: number;
   maxAttempts: number;
@@ -96,6 +102,24 @@ export class PaymentGatewayClient {
         onRetry: (attempt, reason) =>
           this.logger.warn(`gateway: tentativa ${attempt} falhou (${reason}), tentando de novo`),
       },
+    );
+  }
+
+  /**
+   * Reembolso com UMA tentativa só: quem chama é um consumidor de fila, e a fila já
+   * tem retry com backoff e DLQ. Retry aqui E na fila multiplicaria as tentativas
+   * (3 × 5 = 15 chamadas a um gateway que já está com problema): "retry amplification".
+   */
+  refund(chargeId: string, idempotencyKey: string): Promise<Refund> {
+    const { url, timeoutMs } = this.config.gateway;
+    return requestWithRetry<Refund>(
+      `${url}/v1/charges/${chargeId}/refunds`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
+        body: '{}',
+      },
+      { timeoutMs, maxAttempts: 1 },
     );
   }
 }
