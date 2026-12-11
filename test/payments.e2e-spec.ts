@@ -284,14 +284,19 @@ describe('Pagamentos (e2e)', () => {
       expect((await pay(orderId)).body.error).toBe('ORDER_NOT_PAYABLE');
     });
 
-    it('pagamento aprovado DEPOIS da expiração → REFUND_PENDING', async () => {
+    // Desde a fase 3, o REFUND_PENDING dura milissegundos: um consumidor executa o
+    // reembolso logo em seguida. O fluxo completo é testado em events.e2e-spec.ts.
+    it('pagamento aprovado DEPOIS da expiração → marcado para reembolso', async () => {
       h.gateway.setChaos({ webhookDelayMs: 800 });
       const { orderId } = await h.createOrder();
 
       const res = await pay(orderId, 'pm_ok');
       await orders.expireStale(0); // expira antes de o webhook chegar
 
-      await waitPayment(res.body.id, 'REFUND_PENDING');
+      await h.waitFor(
+        () => paymentOf(res.body.id),
+        (pay) => ['REFUND_PENDING', 'REFUNDED'].includes(pay.status),
+      );
       expect((await orderOf(orderId)).status).toBe('CANCELLED');
     });
 

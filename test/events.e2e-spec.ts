@@ -90,23 +90,29 @@ describe('Eventos (e2e)', () => {
     it('vários relays em paralelo não publicam o mesmo evento duas vezes', async () => {
       h.relay.stop();
       const productId = await h.createProduct(100);
-      for (let i = 0; i < 30; i++) await h.post('/orders', { items: [{ productId, quantity: 1 }] });
+      const ids: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        ids.push((await h.post('/orders', { items: [{ productId, quantity: 1 }] })).body.id);
+      }
 
-      const counts = await Promise.all([1, 2, 3].map(() => h.relay.publishBatch()));
+      // 3 "instâncias" do relay publicando em paralelo até não sobrar nada.
+      const instance = async () => {
+        while ((await h.relay.publishBatch()) > 0) {
+          /* próximo lote */
+        }
+      };
+      await Promise.all([instance(), instance(), instance()]);
 
+      // Só os eventos DESTE teste: o banco pode ter eventos de outros testes ainda
+      // sob o lease de uma instância que já foi desligada.
       const { rows } = await h.db.query(
-        `SELECT count(*)::int AS n FROM platform.outbox WHERE published_at IS NULL`,
+        `SELECT count(*) FILTER (WHERE published_at IS NULL)::int AS pendentes,
+                max(attempts)::int AS max_tentativas
+           FROM platform.outbox WHERE aggregate_id = ANY($1::uuid[])`,
+        [ids],
       );
-      expect(rows[0].n).toBe(0);
-      // Cada relay reservou um lote diferente (SKIP LOCKED + lease): a soma fecha.
-      expect(counts.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(30);
-      const attempts = await h.db.query(
-        `SELECT max(attempts)::int AS m FROM platform.outbox WHERE aggregate_id IN
-           (SELECT id FROM orders.orders o WHERE EXISTS
-              (SELECT 1 FROM orders.order_items i WHERE i.order_id = o.id AND i.product_id = $1))`,
-        [productId],
-      );
-      expect(attempts.rows[0].m).toBe(1); // nenhum evento foi reservado duas vezes
+      expect(rows[0].pendentes).toBe(0);
+      expect(rows[0].max_tentativas).toBe(1); // nenhum evento foi reservado duas vezes
     });
   });
 
@@ -154,10 +160,12 @@ describe('Eventos (e2e)', () => {
     });
 
     it('pagamento recusado e pedido expirado também notificam', async () => {
-      const declined = await h.createOrder();
-      await pay(declined.orderId, 'pm_declined');
+      // A expiração vem ANTES: expireStale(0) cancela TODOS os pedidos pendentes,
+      // inclusive um com pagamento recusado (que continua PENDING_PAYMENT).
       const expired = await h.createOrder();
       await orders.expireStale(0);
+      const declined = await h.createOrder();
+      await pay(declined.orderId, 'pm_declined');
 
       const [failedMsg] = await h.waitFor(
         () => notificationsOf(declined.orderId),
