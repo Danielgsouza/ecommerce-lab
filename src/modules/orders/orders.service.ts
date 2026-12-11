@@ -2,9 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { InjectConfig } from '../../shared/config/config.module';
 import type { Env } from '../../shared/config/env';
 import { DatabaseService, Tx } from '../../shared/database/database.service';
+import { OutboxService } from '../../shared/messaging/outbox.service';
 // Importa só a API pública do módulo de Estoque (index.ts), nunca arquivos internos.
 import { InventoryService, ReservationItem, StockStrategy } from '../inventory';
 import { OrderNotFoundError } from './orders.errors';
+import {
+  OrderCancelledPayload,
+  OrderEvents,
+  OrderPaidPayload,
+  OrderPlacedPayload,
+} from './orders.events';
 
 export type OrderStatus = 'PENDING_PAYMENT' | 'PAID' | 'CANCELLED';
 
@@ -33,6 +40,7 @@ export class OrdersService {
     private readonly db: DatabaseService,
     private readonly inventory: InventoryService,
     @InjectConfig() private readonly config: Env,
+    private readonly outbox: OutboxService,
   ) {}
 
   /**
@@ -75,16 +83,28 @@ export class OrdersService {
       ],
     );
 
+    const orderItems = lines.map(({ productId, quantity, unitPriceCents }) => ({
+      productId,
+      quantity,
+      unitPriceCents,
+    }));
+    // Mesma transação: se o pedido sofrer rollback, o evento some junto.
+    await this.outbox.append(tx, {
+      type: OrderEvents.placed,
+      aggregateId: order.id,
+      payload: {
+        orderId: order.id,
+        totalCents: total,
+        items: orderItems,
+      } satisfies OrderPlacedPayload,
+    });
+
     return {
       id: order.id,
       status: order.status,
       totalCents: total,
       createdAt: order.created_at.toISOString(),
-      items: lines.map(({ productId, quantity, unitPriceCents }) => ({
-        productId,
-        quantity,
-        unitPriceCents,
-      })),
+      items: orderItems,
     };
   }
 
@@ -124,12 +144,19 @@ export class OrdersService {
    * (no caso de Pagamentos: marcar para reembolso).
    */
   async markPaid(tx: Tx, orderId: string): Promise<boolean> {
-    const res = await tx.query(
+    const { rows } = await tx.query<{ total_cents: number }>(
       `UPDATE orders.orders SET status = 'PAID', updated_at = now()
-        WHERE id = $1 AND status = 'PENDING_PAYMENT'`,
+        WHERE id = $1 AND status = 'PENDING_PAYMENT'
+        RETURNING total_cents`,
       [orderId],
     );
-    return res.rowCount === 1;
+    if (!rows[0]) return false;
+    await this.outbox.append(tx, {
+      type: OrderEvents.paid,
+      aggregateId: orderId,
+      payload: { orderId, totalCents: rows[0].total_cents } satisfies OrderPaidPayload,
+    });
+    return true;
   }
 
   /**
@@ -166,6 +193,13 @@ export class OrdersService {
           WHERE id = ANY($1::uuid[])`,
         [ids],
       );
+      for (const orderId of ids) {
+        await this.outbox.append(tx, {
+          type: OrderEvents.cancelled,
+          aggregateId: orderId,
+          payload: { orderId, reason: 'payment_timeout' } satisfies OrderCancelledPayload,
+        });
+      }
       return ids;
     });
   }

@@ -6,7 +6,7 @@ Cada fase existe para resolver um problema real, com números de antes e depois.
 > O objetivo não é uma loja completa. É o **fluxo de pedido**: carrinho → pedido → estoque →
 > pagamento → confirmação. É nele que estão os problemas difíceis.
 
-## Fase atual: 2. Pagamentos (sobre o monólito modular)
+## Fase atual: 3. Eventos (outbox, RabbitMQ, consumidores idempotentes)
 
 ```
 src/
@@ -17,6 +17,7 @@ src/
 │   ├── config/                  # configuração validada no boot e injetada (fail fast)
 │   ├── database/                # pool do pg, transações, migrator
 │   ├── idempotency/             # Idempotency-Key: dois modos (transacional e em fases)
+│   ├── messaging/               # outbox, relay (lease), conexão RabbitMQ, consumidores, retry/DLQ, inbox
 │   └── http/                    # tradução de erros de domínio → HTTP
 └── modules/
     ├── inventory/               # Estoque: schema "inventory"
@@ -31,7 +32,9 @@ src/
         ├── payments.service.ts  # fluxo assíncrono, webhooks, pagamento único por pedido
         ├── payment-state.ts     # máquina de estados (função pura)
         ├── payment-gateway.client.ts # timeout + retry com backoff e jitter
-        └── webhook-signature.ts # HMAC + timestamp + comparação em tempo constante
+        ├── webhook-signature.ts # HMAC + timestamp + comparação em tempo constante
+        └── refunds.consumer.ts  # executa reembolsos a partir do evento payment.refund_required
+    └── notifications/           # Notificações: só reage a eventos, não importa nenhum módulo
 tools/fake-gateway/              # gateway de pagamento FALSO, com caos configurável
 db/migrations/                   # SQL puro, aplicado em ordem
 scripts/                        # laboratórios: overselling e pagamentos
@@ -54,7 +57,7 @@ Pré-requisitos: Node 24 LTS (veja `.nvmrc`) e Docker Desktop.
 ```bash
 npm install
 cp .env.example .env
-npm run db:up          # Postgres na porta 55432
+npm run db:up          # Postgres (55432) e RabbitMQ (5672; painel em http://localhost:15672, lab/lab)
 npm run db:migrate
 npm run gateway        # gateway de pagamento falso em http://localhost:4000 (outro terminal)
 npm run start:dev      # API em http://localhost:3000
@@ -74,18 +77,18 @@ docker compose --profile full up --build
 | ------------------- | ------------------------------------------------------------------------------------ |
 | `npm run check`     | **Tudo de uma vez** (rode antes de cada commit): lint, formato, tipos, build, testes |
 | `npm run test:unit` | Testes unitários: rápidos, sem banco                                                 |
-| `npm run test:e2e`  | Testes de integração contra Postgres real (precisa de `npm run db:up`)               |
+| `npm run test:e2e`  | Testes de integração contra Postgres e RabbitMQ reais (precisa de `npm run db:up`)   |
 | `npm run test:cov`  | Unitários com relatório de cobertura em `coverage/`                                  |
 | `npm run lint`      | ESLint com regras de tipo e **fronteira entre módulos**                              |
 | `npm run format`    | Formata o código com Prettier                                                        |
 
 ### Estratégia de testes
 
-| Camada         | Onde                 | O que testa                                                                                                                                  | Por quê                                               |
-| -------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **Unitário**   | `src/**/*.spec.ts`   | Lógica sem I/O: validação de entrada e de env, cálculo de total, ordem dos locks, tradução de erros                                          | Feedback em segundos; roda a cada mudança             |
-| **Integração** | `test/*.e2e-spec.ts` | API HTTP + Postgres real + gateway falso (HTTP): concorrência, rollback, deadlock, idempotência, timeouts, webhooks duplicados/fora de ordem | Concorrência e transações **não se testam com mocks** |
-| **Lab/carga**  | `scripts/`, k6       | Comportamento sob carga e números para os ADRs                                                                                               | Teste diz se está certo; carga diz se aguenta         |
+| Camada         | Onde                 | O que testa                                                                                                                                                                        | Por quê                                               |
+| -------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Unitário**   | `src/**/*.spec.ts`   | Lógica sem I/O: validação de entrada e de env, cálculo de total, ordem dos locks, tradução de erros                                                                                | Feedback em segundos; roda a cada mudança             |
+| **Integração** | `test/*.e2e-spec.ts` | API HTTP + Postgres e RabbitMQ reais + gateway falso (HTTP): outbox, retry/DLQ, inbox, concorrência, rollback, deadlock, idempotência, timeouts, webhooks duplicados/fora de ordem | Concorrência e transações **não se testam com mocks** |
+| **Lab/carga**  | `scripts/`, k6       | Comportamento sob carga e números para os ADRs                                                                                                                                     | Teste diz se está certo; carga diz se aguenta         |
 
 - Os e2e usam um banco **separado** (`ecommerce_test`), criado, migrado e limpo automaticamente
   em `test/global-setup.ts`. Rodar os testes nunca mexe nos seus dados de desenvolvimento.
@@ -122,7 +125,8 @@ CI verde + ADR com a decisão e os números medidos + README atualizado.
 | `POST` | `/orders?strategy=atomic`   | `{ items: [{ productId, quantity }] }`. `strategy` é opcional (laboratório)                     |
 | `GET`  | `/orders/:id`               |                                                                                                 |
 | `POST` | `/orders/:id/payments`      | `{ paymentMethod }`. **Exige `Idempotency-Key`**. Responde **202**: o resultado vem por webhook |
-| `GET`  | `/payments/:id`             | Status do pagamento: `PENDING`, `SUCCEEDED`, `FAILED`, `REFUND_PENDING`                         |
+| `GET`  | `/orders/:id/notifications` | Mensagens enviadas ao cliente (geradas por eventos)                                             |
+| `GET`  | `/payments/:id`             | Status do pagamento: `PENDING`, `SUCCEEDED`, `FAILED`, `REFUND_PENDING`, `REFUNDED`             |
 | `POST` | `/webhooks/payment-gateway` | Chamado pelo gateway. Exige assinatura `gateway-signature` válida                               |
 | `GET`  | `/health`                   |                                                                                                 |
 
@@ -140,7 +144,7 @@ Erros de domínio voltam como `{ error, message, details }`: `INSUFFICIENT_STOCK
 Pedido:     PENDING_PAYMENT ──pagamento aprovado──▶ PAID
                    └────────prazo expirou─────────▶ CANCELLED (estoque devolvido)
 
-Pagamento:  PENDING ──payment.succeeded──▶ SUCCEEDED  (ou REFUND_PENDING se o pedido já expirou)
+Pagamento:  PENDING ──payment.succeeded──▶ SUCCEEDED  (ou REFUND_PENDING ──reembolso──▶ REFUNDED)
                └──────payment.failed─────▶ FAILED     (o pedido continua pagável)
 ```
 
@@ -198,13 +202,50 @@ Métodos de teste do gateway: `pm_ok`, `pm_declined`, `pm_flaky`, `pm_slow`. O c
    `GET /v1/charges/:id` no gateway. (Dica: guarde o charge id, ou busque pela chave.)
 4. Troque `timingSafeEqual` por `===` na verificação de assinatura e explique o risco no ADR.
 
+## Laboratório 3: eventos que não se perdem
+
+Com a API rodando e o Docker ligado: `npm run lab:outbox`. O lab cria 200 pedidos com o broker
+saudável e depois **derruba o RabbitMQ de verdade** (`docker compose stop`) no meio da carga.
+
+| Cenário              | Pedidos aceitos | Eventos publicados   | p50                         | p99    |
+| -------------------- | --------------- | -------------------- | --------------------------- | ------ |
+| broker saudável      | 200/200         | 200                  | 116 ms                      | 213 ms |
+| broker caiu e voltou | 200/200         | 200 (nenhum perdido) | ~29 s (esperaram guardados) | ~30 s  |
+
+Fluxo de um evento:
+
+```
+BEGIN; UPDATE pedido; INSERT outbox; COMMIT     ← atômico
+          │
+     OutboxRelay (lease + SKIP LOCKED, pool próprio)
+          │  publisher confirms
+          ▼
+   exchange ecommerce.events (topic)
+     ├─▶ notifications.customer ──falhou──▶ .retry (backoff) ──▶ volta │ esgotou ──▶ .dlq
+     └─▶ payments.refunds        ──falhou──▶ .retry (backoff) ──▶ volta │ esgotou ──▶ .dlq
+          │
+     inbox (consumer, event_id): cada evento processado uma vez
+```
+
+No painel do RabbitMQ (http://localhost:15672) dá para ver as filas, as mensagens na `.retry`
+esperando o backoff e as que caíram na `.dlq`.
+
+**Exercícios:**
+
+1. Coloque o relay de volta no pool compartilhado e rode o lab: reproduza o _pool starvation_ do ADR 0006.
+2. Escreva um script que lê a `payments.refunds.dlq` e republica as mensagens no exchange
+   (reprocessamento manual depois de corrigir o problema).
+3. Crie um consumidor novo (ex.: `analytics.sales`) que conta vendas por dia, sem mexer em
+   Pedidos nem em Pagamentos. Esse é o desacoplamento que eventos trazem.
+4. Troque o polling do relay por `LISTEN/NOTIFY` do Postgres e meça a latência de novo.
+
 ## Roadmap
 
 | Fase     | Tema              | Conceitos                                                                                                                             |
 | -------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **1** ✅ | Monólito modular  | fronteiras de módulo, transações ACID, concorrência, locks, deadlock                                                                  |
 | **2** ✅ | Pagamentos        | gateway falso com falhas, **idempotency keys**, webhooks duplicados/fora de ordem, máquina de estados do pedido, expiração de reserva |
-| 3        | Eventos           | **outbox pattern**, broker (RabbitMQ/Kafka), consumidores idempotentes, retry + dead-letter queue, notificações                       |
+| **3** ✅ | Eventos           | **outbox pattern**, broker (RabbitMQ/Kafka), consumidores idempotentes, retry + dead-letter queue, notificações                       |
 | 4        | Microserviços     | separar Estoque e Pagamentos (um deles em **Go**), banco por serviço, **saga** (orquestrada vs coreografada), compensação             |
 | 5        | Leitura em escala | cache (Redis), réplica de leitura, busca, **CQRS**                                                                                    |
 | 6        | Flash sale        | rate limiting, fila de espera, estoque em Redis com Lua, backpressure                                                                 |

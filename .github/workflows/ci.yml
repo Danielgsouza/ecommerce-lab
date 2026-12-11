@@ -27,7 +27,7 @@ jobs:
       - run: npm run test:cov
 
   e2e:
-    name: Testes e2e (Postgres real)
+    name: Testes e2e (Postgres + RabbitMQ reais)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -40,8 +40,18 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U lab -d ecommerce"
           --health-interval 2s --health-timeout 3s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: lab
+          RABBITMQ_DEFAULT_PASS: lab
+        ports: ['5672:5672']
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL: postgres://lab:lab@localhost:5432/ecommerce
+      RABBITMQ_URL: amqp://lab:lab@localhost:5672
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

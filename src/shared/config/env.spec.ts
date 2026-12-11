@@ -15,6 +15,15 @@ describe('validateEnv', () => {
         maxAttempts: 3,
       },
       orderExpiry: { afterMinutes: 15, intervalMs: 30_000 },
+      messaging: {
+        rabbitmqUrl: 'amqp://lab:lab@localhost:5672',
+        prefix: '',
+        outboxPollIntervalMs: 200,
+        outboxBatchSize: 100,
+        consumersEnabled: true,
+        maxAttempts: 5,
+        retryBaseDelayMs: 500,
+      },
     });
   });
 
@@ -70,6 +79,8 @@ describe('validateEnv', () => {
     ['GATEWAY_WEBHOOK_SECRET', 'curto'],
     ['GATEWAY_MAX_ATTEMPTS', '0'],
     ['ORDER_EXPIRY_MINUTES', '0'],
+    ['RABBITMQ_URL', 'http://broker'],
+    ['CONSUMERS_ENABLED', 'sim'],
   ])('recusa %s=%s', (name, value) => {
     expect(() => validateEnv({ [name]: value })).toThrow(InvalidEnvError);
   });

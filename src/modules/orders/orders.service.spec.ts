@@ -1,6 +1,7 @@
 import type { Env } from '../../shared/config/env';
 import type { DatabaseService, Tx } from '../../shared/database/database.service';
 import { InsufficientStockError, InventoryService, ReservedLine } from '../inventory';
+import { OutboxService } from '../../shared/messaging/outbox.service';
 import { OrdersService } from './orders.service';
 
 function setup(lines: ReservedLine[] | Error) {
@@ -26,7 +27,12 @@ function setup(lines: ReservedLine[] | Error) {
   } as unknown as InventoryService;
 
   const config = { stockStrategy: 'atomic' } as Env;
-  return { service: new OrdersService(db, inventory, config), queries, inventory, db };
+  return {
+    service: new OrdersService(db, inventory, config, new OutboxService()),
+    queries,
+    inventory,
+    db,
+  };
 }
 
 describe('OrdersService.create', () => {
@@ -64,6 +70,7 @@ describe('OrdersService.create', () => {
     expect(queries.map((q) => q.sql.match(/INSERT INTO (\S+)/)?.[1])).toEqual([
       'orders.orders',
       'orders.order_items',
+      'platform.outbox', // evento order.placed na MESMA transação
     ]);
   });
 

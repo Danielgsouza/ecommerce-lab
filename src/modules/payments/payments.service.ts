@@ -1,8 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService, Tx } from '../../shared/database/database.service';
+import { OutboxService } from '../../shared/messaging/outbox.service';
 // Só a API pública do módulo de Pedidos.
 import { OrdersService } from '../orders';
 import { PaymentGatewayClient } from './payment-gateway.client';
+import {
+  PaymentEvents,
+  PaymentFailedPayload,
+  PaymentRefundedPayload,
+  PaymentSucceededPayload,
+  RefundRequiredPayload,
+} from './payments.events';
 import {
   decideTransition,
   GATEWAY_EVENT_TYPES,
@@ -24,6 +32,7 @@ export interface Payment {
   paymentMethod: string;
   status: PaymentStatus;
   providerChargeId: string | null;
+  providerRefundId: string | null;
   failureReason: string | null;
   createdAt: string;
   updatedAt: string;
@@ -52,6 +61,7 @@ interface PaymentRow {
   status: PaymentStatus;
   provider_charge_id: string | null;
   failure_reason: string | null;
+  provider_refund_id: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -63,6 +73,7 @@ const toPayment = (r: PaymentRow): Payment => ({
   paymentMethod: r.payment_method,
   status: r.status,
   providerChargeId: r.provider_charge_id,
+  providerRefundId: r.provider_refund_id,
   failureReason: r.failure_reason,
   createdAt: r.created_at.toISOString(),
   updatedAt: r.updated_at.toISOString(),
@@ -89,6 +100,7 @@ export class PaymentsService {
     private readonly db: DatabaseService,
     private readonly orders: OrdersService,
     private readonly gateway: PaymentGatewayClient,
+    private readonly outbox: OutboxService,
   ) {}
 
   async get(id: string): Promise<Payment> {
@@ -232,6 +244,15 @@ export class PaymentsService {
           WHERE id = $1`,
         [paymentId, event.data.failureReason ?? 'unknown', event.data.chargeId],
       );
+      await this.outbox.append(tx, {
+        type: PaymentEvents.failed,
+        aggregateId: payment.order_id,
+        payload: {
+          paymentId,
+          orderId: payment.order_id,
+          reason: event.data.failureReason ?? 'unknown',
+        } satisfies PaymentFailedPayload,
+      });
       return 'payment_failed';
     }
 
@@ -244,7 +265,61 @@ export class PaymentsService {
         WHERE id = $1`,
       [paymentId, paid ? 'SUCCEEDED' : 'REFUND_PENDING', event.data.chargeId],
     );
+    const base = { paymentId, orderId: payment.order_id, amountCents: payment.amount_cents };
+    await this.outbox.append(
+      tx,
+      paid
+        ? {
+            type: PaymentEvents.succeeded,
+            aggregateId: payment.order_id,
+            payload: base satisfies PaymentSucceededPayload,
+          }
+        : // O reembolso NÃO é chamado aqui (seria rede dentro da transação). Publicamos um
+          // evento, e um consumidor executa o reembolso fora daqui, com retry e DLQ.
+          {
+            type: PaymentEvents.refundRequired,
+            aggregateId: payment.order_id,
+            payload: base satisfies RefundRequiredPayload,
+          },
+    );
     return paid ? 'payment_succeeded' : 'refund_required';
+  }
+
+  /**
+   * Executa o reembolso de um pagamento REFUND_PENDING. Chamado pelo consumidor de
+   * `payment.refund_required`. Idempotente em três níveis:
+   * - já REFUNDED → não faz nada (evento repetido);
+   * - a chave enviada ao gateway é fixa por pagamento → o gateway não reembolsa duas vezes;
+   * - a transição é `WHERE status = 'REFUND_PENDING'`.
+   * Se o gateway falhar, a exceção sobe e a FILA cuida do retry.
+   */
+  async refund(paymentId: string): Promise<'refunded' | 'already_refunded' | 'not_refundable'> {
+    const payment = await this.get(paymentId);
+    if (payment.status === 'REFUNDED') return 'already_refunded';
+    if (payment.status !== 'REFUND_PENDING' || !payment.providerChargeId) return 'not_refundable';
+
+    const refund = await this.gateway.refund(payment.providerChargeId, `refund-${payment.id}`);
+
+    await this.db.transaction(async (tx) => {
+      const res = await tx.query(
+        `UPDATE payments.payments
+            SET status = 'REFUNDED', provider_refund_id = $2, updated_at = now()
+          WHERE id = $1 AND status = 'REFUND_PENDING'`,
+        [payment.id, refund.id],
+      );
+      if (res.rowCount === 0) return; // outro consumidor chegou antes
+      await this.outbox.append(tx, {
+        type: PaymentEvents.refunded,
+        aggregateId: payment.orderId,
+        payload: {
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          amountCents: payment.amountCents,
+          refundId: refund.id,
+        } satisfies PaymentRefundedPayload,
+      });
+    });
+    return 'refunded';
   }
 }
 

@@ -2,6 +2,7 @@
  * Máquina de estados do pagamento, como função pura (fácil de testar).
  *
  *   PENDING ──payment.succeeded──▶ SUCCEEDED   (ou REFUND_PENDING se o pedido já expirou)
+ *                                                  └──reembolso executado──▶ REFUNDED
  *      │
  *      └─────payment.failed─────▶ FAILED
  *
@@ -9,7 +10,7 @@
  * contra eventos FORA DE ORDEM: um "payment.processing" atrasado que chega depois do
  * "payment.succeeded" é simplesmente ignorado.
  */
-export type PaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUND_PENDING';
+export type PaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUND_PENDING' | 'REFUNDED';
 
 export const GATEWAY_EVENT_TYPES = [
   'payment.processing',

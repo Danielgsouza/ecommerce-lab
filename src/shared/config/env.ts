@@ -24,6 +24,20 @@ export interface Env {
     /** De quanto em quanto tempo o job roda. 0 desliga (usado nos testes). */
     intervalMs: number;
   };
+  messaging: {
+    rabbitmqUrl: string;
+    /** Prefixo de exchange/filas: isola ambientes no mesmo broker (ex.: testes). */
+    prefix: string;
+    /** Intervalo do relay do outbox. 0 desliga o relay. */
+    outboxPollIntervalMs: number;
+    outboxBatchSize: number;
+    /** Liga os consumidores (notificações, reembolsos) neste processo. */
+    consumersEnabled: boolean;
+    /** Tentativas por mensagem antes de ir para a DLQ. */
+    maxAttempts: number;
+    /** Espera da 1ª nova tentativa; dobra a cada falha. */
+    retryBaseDelayMs: number;
+  };
 }
 
 /** Só para desenvolvimento local e testes. Em produção vem de um secret manager. */
@@ -78,6 +92,14 @@ export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
     problems.push('GATEWAY_WEBHOOK_SECRET deve ter pelo menos 16 caracteres');
   }
 
+  const bool = (name: string, fallback: boolean): boolean => {
+    const raw = source[name];
+    if (raw === undefined || raw === '') return fallback;
+    if (raw === 'true' || raw === 'false') return raw === 'true';
+    problems.push(`${name} deve ser true ou false`);
+    return fallback;
+  };
+
   const env: Env = {
     databaseUrl,
     dbPoolSize,
@@ -93,6 +115,15 @@ export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
     orderExpiry: {
       afterMinutes: int('ORDER_EXPIRY_MINUTES', 15, 1, 24 * 60),
       intervalMs: int('ORDER_EXPIRY_INTERVAL_MS', 30_000, 0, 3_600_000),
+    },
+    messaging: {
+      rabbitmqUrl: url('RABBITMQ_URL', 'amqp://lab:lab@localhost:5672', /^amqps?:\/\//),
+      prefix: source.MESSAGING_PREFIX ?? '',
+      outboxPollIntervalMs: int('OUTBOX_POLL_INTERVAL_MS', 200, 0, 60_000),
+      outboxBatchSize: int('OUTBOX_BATCH_SIZE', 100, 1, 1000),
+      consumersEnabled: bool('CONSUMERS_ENABLED', true),
+      maxAttempts: int('CONSUMER_MAX_ATTEMPTS', 5, 1, 20),
+      retryBaseDelayMs: int('CONSUMER_RETRY_BASE_DELAY_MS', 500, 10, 600_000),
     },
   };
 

@@ -4,6 +4,9 @@ import { Pool } from 'pg';
 import { startFakeGateway, FakeGateway } from '../../tools/fake-gateway/gateway';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
+import { ConsumerHost } from '../../src/shared/messaging/consumer.host';
+import { MessagingConnection } from '../../src/shared/messaging/messaging.connection';
+import { OutboxRelay } from '../../src/shared/messaging/outbox.relay';
 
 export interface HttpResult {
   status: number;
@@ -29,6 +32,11 @@ export async function startHarness() {
   await app.listen(0);
   const baseUrl = (await app.getUrl()).replace('[::1]', 'localhost');
   gateway.setWebhookUrl(`${baseUrl}/webhooks/payment-gateway`);
+
+  const messaging = app.get(MessagingConnection);
+  const consumers = app.get(ConsumerHost);
+  const relay = app.get(OutboxRelay);
+  await messaging.ready(); // conectado e com as filas dos consumidores criadas
 
   const db = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 
@@ -86,6 +94,8 @@ export async function startHarness() {
   };
 
   const close = async () => {
+    // Remove as filas e o exchange desta execução (prefixo exclusivo).
+    await messaging.deleteTopology(consumers.consumerNames.flatMap((n) => consumers.queuesOf(n)));
     await gateway.close();
     await app.close();
     await db.end();
@@ -96,6 +106,9 @@ export async function startHarness() {
     baseUrl,
     gateway,
     db,
+    messaging,
+    consumers,
+    relay,
     request,
     post,
     get,

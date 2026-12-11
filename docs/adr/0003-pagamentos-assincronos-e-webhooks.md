@@ -49,8 +49,7 @@ webhooks duplicados, atrasados e fora de ordem.
 
 - ✅ Cliente nunca é cobrado duas vezes, em nenhum dos cenários de falha testados.
 - ⚠️ O cliente precisa lidar com 202 e consultar o status (ou receber uma notificação: fase 3).
-- ⚠️ Pagamento aprovado depois que o pedido expirou vira `REFUND_PENDING`, mas ainda
-  **ninguém executa o reembolso**. Chamar o gateway dentro do webhook seria uma chamada de
-  rede dentro da transação. 🔜 Fase 3: outbox + consumidor de reembolso.
+- ✅ ~~Pagamento aprovado depois que o pedido expirou vira `REFUND_PENDING`, mas ninguém
+  executa o reembolso.~~ Resolvido na fase 3: evento `payment.refund_required` + consumidor (ADR 0007).
 - ⚠️ Sem webhook (ex.: gateway perdeu o evento), um pagamento pode ficar `PENDING` para
   sempre. 🔜 Job de **reconciliação** que consulta `GET /v1/charges/:id` (exercício).
