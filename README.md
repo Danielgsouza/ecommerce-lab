@@ -50,6 +50,31 @@ docs/adr/                        # registro das decisões de arquitetura
 
 Essas regras fazem a fase 4 (separar em serviços) virar quase só "recortar e colar".
 
+## Ver funcionando (playground)
+
+O jeito mais fácil de experimentar tudo é o **painel visual**:
+
+```bash
+npm install
+cp .env.example .env
+npm run demo
+```
+
+Com o Docker Desktop ligado, esse comando sobe Postgres, RabbitMQ, o gateway falso, a API e o
+painel, e abre **http://localhost:5173** no navegador. Ctrl+C desliga tudo.
+
+No painel você tem:
+
+- **Loja**: crie produtos, compre e pague com cartões de teste (aprovado, recusado, instável, lento).
+  O estoque e os pedidos atualizam ao vivo, com os pagamentos e as notificações de cada pedido.
+- **8 cenários guiados**, com narração do que está acontecendo: compra feliz, cartão recusado,
+  clique duplo no pagar, overselling (ingênuo × atômico), webhooks bagunçados, resposta perdida,
+  pagamento depois do prazo com reembolso automático, e reembolso que vai parar na DLQ.
+- **Bastidores**: liga e desliga o caos do gateway, mostra os eventos saindo pelo outbox, as filas
+  do RabbitMQ (com a DLQ em vermelho) e as estatísticas do gateway.
+
+O painel é uma ferramenta de desenvolvimento (`tools/playground/`), não faz parte da aplicação.
+
 ## Como rodar
 
 Pré-requisitos: Node 24 LTS (veja `.nvmrc`) e Docker Desktop.
