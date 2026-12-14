@@ -1,0 +1,1282 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ecommerce-lab · playground</title>
+    <style>
+      :root {
+        --bg: #14161b;
+        --bg2: #1c1f26;
+        --bg3: #252a33;
+        --borda: #323846;
+        --tx: #eceef2;
+        --tx2: #a9b0bc;
+        --tx3: #767e8c;
+        --pri: #7c9cff;
+        --pri2: #232e4d;
+        --ok: #4cc980;
+        --ok2: #1b3527;
+        --alerta: #e5b257;
+        --alerta2: #3a2f17;
+        --erro: #f07a72;
+        --erro2: #3d2020;
+        --roxo: #b394f5;
+        --roxo2: #2e2445;
+        --mono: 'Cascadia Code', Consolas, ui-monospace, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--tx);
+        font:
+          14px/1.5 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 12px 22px;
+        border-bottom: 1px solid var(--borda);
+        background: var(--bg2);
+        position: sticky;
+        top: 0;
+        z-index: 5;
+      }
+      header h1 {
+        font-size: 1.05rem;
+        margin: 0;
+      }
+      header h1 span {
+        color: var(--pri);
+      }
+      .status {
+        display: flex;
+        gap: 8px;
+        margin-left: auto;
+        flex-wrap: wrap;
+      }
+      .chip {
+        padding: 3px 10px;
+        border-radius: 99px;
+        background: var(--bg3);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+      .chip.on {
+        background: var(--ok2);
+        color: var(--ok);
+      }
+      .chip.off {
+        background: var(--erro2);
+        color: var(--erro);
+      }
+      .chip.alerta {
+        background: var(--alerta2);
+        color: var(--alerta);
+      }
+      main {
+        display: grid;
+        grid-template-columns: 330px 1fr 380px;
+        gap: 16px;
+        padding: 16px 22px;
+        align-items: start;
+      }
+      section {
+        background: var(--bg2);
+        border: 1px solid var(--borda);
+        border-radius: 14px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+      }
+      section h2 {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--tx3);
+        margin: 0 0 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      section h2 .acao {
+        margin-left: auto;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+      .btn {
+        background: var(--bg3);
+        border: 1px solid var(--borda);
+        border-radius: 9px;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.85rem;
+      }
+      .btn:hover {
+        border-color: var(--pri);
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: wait;
+      }
+      .btn.pri {
+        background: var(--pri);
+        border-color: var(--pri);
+        color: #0d1020;
+      }
+      .btn.mini {
+        padding: 3px 9px;
+        font-size: 0.78rem;
+      }
+      .cenario {
+        width: 100%;
+        text-align: left;
+        display: block;
+        margin-bottom: 8px;
+        padding: 9px 12px;
+      }
+      .cenario small {
+        display: block;
+        font-weight: 400;
+        color: var(--tx2);
+      }
+      .cenario.rodando {
+        border-color: var(--alerta);
+        background: var(--alerta2);
+      }
+      .narrador {
+        font-size: 0.86rem;
+        max-height: 420px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .narrador div {
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: var(--bg3);
+        border-left: 3px solid var(--borda);
+      }
+      .narrador .passo {
+        border-color: var(--pri);
+      }
+      .narrador .ok {
+        border-color: var(--ok);
+      }
+      .narrador .alerta {
+        border-color: var(--alerta);
+      }
+      .narrador .erro {
+        border-color: var(--erro);
+      }
+      .narrador .licao {
+        border-color: var(--roxo);
+        background: var(--roxo2);
+      }
+      .narrador time {
+        color: var(--tx3);
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        margin-right: 6px;
+      }
+      .form {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .form input {
+        background: var(--bg3);
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 5px 9px;
+        width: 110px;
+      }
+      .form input.nome {
+        flex: 1;
+        min-width: 140px;
+      }
+      .produtos {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 10px;
+      }
+      .produto {
+        background: var(--bg3);
+        border-radius: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--borda);
+      }
+      .produto b {
+        display: block;
+      }
+      .estoque {
+        font-size: 1.6rem;
+        font-weight: 800;
+        font-family: var(--mono);
+      }
+      .estoque.zero {
+        color: var(--erro);
+      }
+      .pedidos {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .pedido {
+        background: var(--bg3);
+        border-radius: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--borda);
+        transition: border-color 0.3s;
+      }
+      .pedido.destaque {
+        border-color: var(--alerta);
+        box-shadow: 0 0 0 2px var(--alerta2);
+      }
+      .pedido .linha {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .id {
+        font-family: var(--mono);
+        color: var(--tx3);
+        font-size: 0.78rem;
+      }
+      .badge {
+        padding: 2px 9px;
+        border-radius: 99px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background: var(--bg2);
+      }
+      .PENDING_PAYMENT,
+      .PENDING {
+        background: var(--alerta2);
+        color: var(--alerta);
+      }
+      .PAID,
+      .SUCCEEDED,
+      .REFUNDED {
+        background: var(--ok2);
+        color: var(--ok);
+      }
+      .CANCELLED,
+      .FAILED {
+        background: var(--erro2);
+        color: var(--erro);
+      }
+      .REFUND_PENDING {
+        background: var(--roxo2);
+        color: var(--roxo);
+      }
+      .sub {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed var(--borda);
+        font-size: 0.82rem;
+      }
+      .sub .rot {
+        color: var(--tx3);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .notif {
+        padding: 4px 8px;
+        border-radius: 7px;
+        background: var(--bg2);
+        margin-top: 4px;
+      }
+      .acoes {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+        align-items: center;
+      }
+      .acoes select {
+        background: var(--bg2);
+        border: 1px solid var(--borda);
+        border-radius: 8px;
+        padding: 3px 6px;
+        font-size: 0.8rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+      }
+      td,
+      th {
+        padding: 4px 6px;
+        border-bottom: 1px solid var(--borda);
+        text-align: left;
+      }
+      th {
+        color: var(--tx3);
+        font-weight: 600;
+      }
+      td.num {
+        text-align: right;
+        font-family: var(--mono);
+      }
+      tr.dlq td {
+        color: var(--erro);
+        font-weight: 700;
+      }
+      .ev {
+        font-family: var(--mono);
+        font-size: 0.76rem;
+      }
+      .caos label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+        font-size: 0.85rem;
+      }
+      .caos input[type='number'] {
+        width: 80px;
+        background: var(--bg3);
+        border: 1px solid var(--borda);
+        border-radius: 7px;
+        padding: 2px 6px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .stat {
+        background: var(--bg3);
+        border-radius: 9px;
+        padding: 6px 9px;
+      }
+      .stat small {
+        color: var(--tx3);
+        display: block;
+        font-size: 0.72rem;
+      }
+      .stat b {
+        font-family: var(--mono);
+        font-size: 1.1rem;
+      }
+      .vazio {
+        color: var(--tx3);
+        font-style: italic;
+        font-size: 0.85rem;
+      }
+      /* Nada de rolagem lateral: a tabela se ajusta dentro do cartão. */
+      main > div,
+      section {
+        min-width: 0;
+      }
+      section {
+        overflow-x: auto;
+      }
+      td.ev {
+        word-break: break-all;
+      }
+      td.num,
+      td.st {
+        white-space: nowrap;
+      }
+      /* Telas médias: cenários + loja lado a lado; bastidores embaixo, em grade. */
+      @media (max-width: 1280px) {
+        main {
+          grid-template-columns: 300px 1fr;
+        }
+        main > div:nth-child(3) {
+          grid-column: 1 / -1;
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+          gap: 16px;
+        }
+        main > div:nth-child(3) section {
+          margin-bottom: 0;
+        }
+      }
+      /* Telas estreitas: uma coluna, com o narrador logo depois dos cenários. */
+      @media (max-width: 860px) {
+        main {
+          grid-template-columns: 1fr;
+          padding: 12px;
+        }
+        .narrador {
+          max-height: 260px;
+        }
+      }
+      .aviso {
+        background: var(--erro2);
+        color: var(--erro);
+        padding: 10px 14px;
+        border-radius: 10px;
+        margin: 12px 22px 0;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>🛒 ecommerce<span>-lab</span> · playground</h1>
+      <div class="status" id="status"></div>
+      <button
+        class="btn mini"
+        id="limpar"
+        title="Esquece os produtos e pedidos desta tela (não apaga do banco)"
+      >
+        Limpar tela
+      </button>
+    </header>
+    <div class="aviso" id="aviso"></div>
+
+    <main>
+      <!-- COLUNA 1: cenários e narrador -->
+      <div>
+        <section>
+          <h2>🎬 Cenários guiados</h2>
+          <div id="cenarios"></div>
+        </section>
+        <section>
+          <h2>
+            🗣️ O que está acontecendo
+            <button class="btn mini acao" id="limparNarrador">limpar</button>
+          </h2>
+          <div class="narrador" id="narrador">
+            <div class="vazio">Escolha um cenário acima, ou use a loja à vontade.</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- COLUNA 2: loja e pedidos -->
+      <div>
+        <section>
+          <h2>🏪 Loja</h2>
+          <form class="form" id="formProduto">
+            <input
+              class="nome"
+              name="nome"
+              placeholder="Nome do produto"
+              value="Camiseta do lab"
+              required
+            />
+            <input
+              name="preco"
+              type="number"
+              step="0.01"
+              min="0.01"
+              placeholder="Preço (R$)"
+              value="49.90"
+              required
+            />
+            <input name="estoque" type="number" min="0" placeholder="Estoque" value="5" required />
+            <button class="btn pri">Criar produto</button>
+          </form>
+          <div class="produtos" id="produtos"><div class="vazio">Nenhum produto ainda.</div></div>
+        </section>
+        <section>
+          <h2>🧾 Pedidos (mais recentes primeiro)</h2>
+          <div class="pedidos" id="pedidos">
+            <div class="vazio">Compre algo na loja para criar um pedido.</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- COLUNA 3: bastidores -->
+      <div>
+        <section class="caos">
+          <h2>🌪️ Caos no gateway de pagamento</h2>
+          <label><input type="checkbox" id="duplicateWebhooks" /> Webhooks duplicados</label>
+          <label><input type="checkbox" id="reverseWebhookOrder" /> Webhooks fora de ordem</label>
+          <label
+            ><input type="checkbox" id="loseResponses" /> Perder as respostas (resultado
+            ambíguo)</label
+          >
+          <label
+            >Atraso dos webhooks
+            <input type="number" id="webhookDelayMs" min="0" step="100" value="200" /> ms</label
+          >
+          <label
+            >Próximos reembolsos falham
+            <input type="number" id="refundFailures" min="0" value="0" /> vezes</label
+          >
+          <div class="acoes">
+            <button class="btn mini pri" id="aplicarCaos">Aplicar</button
+            ><button class="btn mini" id="normalizar">Voltar ao normal</button>
+          </div>
+        </section>
+        <section>
+          <h2>🏦 Gateway</h2>
+          <div class="stats" id="gateway"></div>
+        </section>
+        <section>
+          <h2>📤 Outbox (eventos recentes) <span class="chip acao" id="pendentes"></span></h2>
+          <table>
+            <thead>
+              <tr>
+                <th>evento</th>
+                <th>pedido</th>
+                <th>status</th>
+                <th class="num">latência</th>
+              </tr>
+            </thead>
+            <tbody id="outbox"></tbody>
+          </table>
+        </section>
+        <section>
+          <h2>🐰 Filas do RabbitMQ</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>fila</th>
+                <th class="num">mensagens</th>
+                <th class="num">consumidores</th>
+              </tr>
+            </thead>
+            <tbody id="filas"></tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      // ------------------------------------------------------------------ utilidades
+      const $ = (id) => document.getElementById(id);
+      /** Só redesenha se o conteúdo mudou: assim um clique nunca cai num botão que acabou de ser substituído. */
+      const pintar = (id, html) => {
+        const el = $(id);
+        if (el.dataset.html !== html) {
+          el.innerHTML = html;
+          el.dataset.html = html;
+        }
+      };
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const brl = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      const curto = (id) => (id ? id.slice(0, 8) : '—');
+      const chave = (p) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const NOMES = {
+        PENDING_PAYMENT: 'aguardando pagamento',
+        PAID: 'pago',
+        CANCELLED: 'cancelado',
+        PENDING: 'pendente',
+        SUCCEEDED: 'aprovado',
+        FAILED: 'recusado',
+        REFUND_PENDING: 'reembolso pendente',
+        REFUNDED: 'reembolsado',
+      };
+      const CARTOES = {
+        pm_ok: '💳 aprovado',
+        pm_declined: '🚫 recusado',
+        pm_flaky: '📶 instável (503 na 1ª)',
+        pm_slow: '🐢 lento (timeout)',
+      };
+
+      async function chamar(metodo, caminho, corpo, headers = {}) {
+        const r = await fetch(caminho, {
+          method: metodo,
+          headers: { 'content-type': 'application/json', ...headers },
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        });
+        const texto = await r.text();
+        return {
+          status: r.status,
+          repetida: r.headers.get('idempotent-replayed') === 'true',
+          body: texto ? JSON.parse(texto) : null,
+        };
+      }
+      const api = (m, p, c, h) => chamar(m, '/api' + p, c, h);
+      const gw = (m, p, c) => chamar(m, '/gw' + p, c);
+
+      // ------------------------------------------------------------------ estado (guardado no navegador)
+      const estado = JSON.parse(
+        localStorage.getItem('playground') || '{"produtos":[],"pedidos":[],"pagamentos":{}}',
+      );
+      const salvar = () => localStorage.setItem('playground', JSON.stringify(estado));
+      const cartaoEscolhido = {};
+      let destaque = null;
+
+      function lembrarProduto(id) {
+        estado.produtos.unshift(id);
+        estado.produtos = [...new Set(estado.produtos)].slice(0, 8);
+        salvar();
+      }
+      function lembrarPedido(id) {
+        estado.pedidos.unshift(id);
+        estado.pedidos = [...new Set(estado.pedidos)].slice(0, 12);
+        salvar();
+      }
+      function lembrarPagamento(pedido, pag) {
+        const lista = estado.pagamentos[pedido] || [];
+        if (!lista.includes(pag)) lista.push(pag);
+        estado.pagamentos[pedido] = lista;
+        salvar();
+      }
+
+      // ------------------------------------------------------------------ narrador
+      function narrar(texto, tipo = 'passo') {
+        const n = $('narrador');
+        if (n.querySelector('.vazio')) n.innerHTML = '';
+        const d = document.createElement('div');
+        d.className = tipo;
+        d.innerHTML = `<time>${new Date().toLocaleTimeString('pt-BR')}</time>${texto}`;
+        n.appendChild(d);
+        n.scrollTop = n.scrollHeight;
+      }
+
+      // ------------------------------------------------------------------ ações da loja
+      async function criarProduto(nome, precoCents, estoque) {
+        const r = await api('POST', '/products', {
+          name: nome,
+          priceCents: precoCents,
+          stock: estoque,
+        });
+        if (r.status !== 201) throw new Error(r.body?.message || 'falha ao criar produto');
+        lembrarProduto(r.body.id);
+        await atualizar();
+        return r.body;
+      }
+
+      async function comprar(produtoId, quantidade = 1, opcoes = {}) {
+        const q = opcoes.estrategia ? `?strategy=${opcoes.estrategia}` : '';
+        const r = await api(
+          'POST',
+          '/orders' + q,
+          { items: [{ productId: produtoId, quantity: quantidade }] },
+          opcoes.headers,
+        );
+        if (r.status === 201 && !opcoes.silencioso) lembrarPedido(r.body.id);
+        return r;
+      }
+
+      async function pagar(pedidoId, cartao = 'pm_ok', chaveIdem = chave('pagar')) {
+        const r = await api(
+          'POST',
+          `/orders/${pedidoId}/payments`,
+          { paymentMethod: cartao },
+          { 'idempotency-key': chaveIdem },
+        );
+        if (r.status === 202) lembrarPagamento(pedidoId, r.body.id);
+        return r;
+      }
+
+      async function envelhecer(pedidoId) {
+        return chamar('POST', '/bastidores/envelhecer', { orderId: pedidoId });
+      }
+
+      // ------------------------------------------------------------------ desenho da tela
+      async function atualizar() {
+        const b = await (await fetch('/bastidores')).json().catch(() => null);
+        if (b) desenharBastidores(b);
+
+        const produtos = (
+          await Promise.all(estado.produtos.map((id) => api('GET', `/products/${id}`)))
+        )
+          .filter((r) => r.status === 200)
+          .map((r) => r.body);
+        pintar(
+          'produtos',
+          produtos.length
+            ? produtos
+                .map(
+                  (p) => `
+    <div class="produto">
+      <b>${p.name}</b><span class="id">${brl(p.priceCents)}</span>
+      <div class="estoque ${p.stock === 0 ? 'zero' : ''}">${p.stock}<small style="font-size:.75rem;font-weight:400;color:var(--tx3)"> em estoque</small></div>
+      <div class="acoes"><button class="btn mini" data-comprar="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>Comprar 1</button></div>
+    </div>`,
+                )
+                .join('')
+            : '<div class="vazio">Nenhum produto ainda.</div>',
+        );
+
+        // Não redesenha a lista enquanto você está escolhendo o cartão (o menu fecharia).
+        if (document.activeElement?.tagName === 'SELECT') return;
+
+        const pedidos = (await Promise.all(estado.pedidos.map((id) => api('GET', `/orders/${id}`))))
+          .filter((r) => r.status === 200)
+          .map((r) => r.body);
+        const detalhes = await Promise.all(
+          pedidos.map(async (o) => {
+            const pags = await Promise.all(
+              (estado.pagamentos[o.id] || []).map((id) => api('GET', `/payments/${id}`)),
+            );
+            const notifs = await api('GET', `/orders/${o.id}/notifications`);
+            return {
+              pagamentos: pags.filter((r) => r.status === 200).map((r) => r.body),
+              notificacoes: notifs.body || [],
+            };
+          }),
+        );
+        pintar(
+          'pedidos',
+          pedidos.length
+            ? pedidos
+                .map((o, i) => {
+                  const { pagamentos, notificacoes } = detalhes[i];
+                  const sel = cartaoEscolhido[o.id] || 'pm_ok';
+                  return `
+    <div class="pedido ${destaque === o.id ? 'destaque' : ''}">
+      <div class="linha"><b>Pedido</b><span class="id">${curto(o.id)}</span>
+        <span class="badge ${o.status}">${NOMES[o.status]}</span><b style="margin-left:auto">${brl(o.totalCents)}</b></div>
+      ${
+        pagamentos.length
+          ? `<div class="sub"><span class="rot">Pagamentos</span>${pagamentos
+              .map(
+                (p) => `
+        <div class="linha"><span class="id">${curto(p.id)}</span>${CARTOES[p.paymentMethod] || p.paymentMethod}
+          <span class="badge ${p.status}">${NOMES[p.status]}</span>
+          ${p.providerChargeId ? '<span class="id">cobrança ' + curto(p.providerChargeId.slice(3)) + '</span>' : '<span class="id">sem resposta do gateway</span>'}
+          ${p.providerRefundId ? '<span class="id">reembolso ✓</span>' : ''}</div>`,
+              )
+              .join('')}</div>`
+          : ''
+      }
+      ${notificacoes.length ? `<div class="sub"><span class="rot">Notificações para o cliente</span>${notificacoes.map((n) => `<div class="notif"><b>${n.title}</b> · ${n.body}</div>`).join('')}</div>` : ''}
+      ${
+        o.status === 'PENDING_PAYMENT'
+          ? `<div class="acoes">
+        <select data-cartao="${o.id}">${Object.entries(CARTOES)
+          .map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`)
+          .join('')}</select>
+        <button class="btn mini pri" data-pagar="${o.id}">Pagar</button>
+        <button class="btn mini" data-duplo="${o.id}" title="10 cliques simultâneos com a mesma Idempotency-Key">Clicar 10× em pagar</button>
+        <button class="btn mini" data-envelhecer="${o.id}" title="Simula que o cliente abandonou o checkout há 20 minutos">⏰ Abandonar (20 min)</button>
+      </div>`
+          : ''
+      }
+    </div>`;
+                })
+                .join('')
+            : '<div class="vazio">Compre algo na loja para criar um pedido.</div>',
+        );
+        return { produtos, pedidos };
+      }
+
+      function desenharBastidores(b) {
+        const s = b.servicos;
+        pintar(
+          'status',
+          [
+            ['API', s.api],
+            ['Gateway', s.gateway],
+            ['RabbitMQ', s.rabbitmq],
+          ]
+            .map(
+              ([n, ok]) => `<span class="chip ${ok ? 'on' : 'off'}">${ok ? '●' : '○'} ${n}</span>`,
+            )
+            .join('') +
+            `<span class="chip ${b.outbox.pendentes ? 'alerta' : ''}">📤 ${b.outbox.pendentes} no outbox</span>`,
+        );
+        const fora = Object.entries(s)
+          .filter(([, ok]) => !ok)
+          .map(([n]) => n);
+        $('aviso').style.display = fora.length ? 'block' : 'none';
+        $('aviso').textContent = fora.length
+          ? `Fora do ar: ${fora.join(', ')}. Rode "npm run demo" e confira se o Docker Desktop está ligado.`
+          : '';
+
+        $('pendentes').textContent = `${b.outbox.pendentes} pendente(s)`;
+        pintar(
+          'outbox',
+          b.outbox.recentes
+            .map(
+              (e) => `
+    <tr><td class="ev">${e.tipo}</td><td class="id">${curto(e.agregado)}</td>
+      <td class="st">${e.publicado ? '✅ publicado' : '⏳ esperando'}</td>
+      <td class="num">${e.latencia_ms != null ? e.latencia_ms + ' ms' : '—'}</td></tr>`,
+            )
+            .join('') || '<tr><td colspan="4" class="vazio">Nenhum evento ainda.</td></tr>',
+        );
+
+        pintar(
+          'filas',
+          b.filas
+            .map(
+              (f) => `
+    <tr class="${f.nome.endsWith('.dlq') && f.mensagens ? 'dlq' : ''}"><td class="ev">${f.nome}</td>
+      <td class="num">${f.mensagens}</td><td class="num">${f.consumidores}</td></tr>`,
+            )
+            .join('') ||
+            '<tr><td colspan="3" class="vazio">Sem filas (RabbitMQ fora do ar?)</td></tr>',
+        );
+
+        const g = b.gateway;
+        pintar(
+          'gateway',
+          g
+            ? [
+                ['pedidos de cobrança', g.chargeRequests],
+                ['cobranças criadas', g.chargesCreated],
+                ['webhooks entregues', g.webhookDeliveries],
+                ['webhooks recusados', g.webhookRejections],
+                ['pedidos de reembolso', g.refundRequests],
+                ['reembolsos feitos', g.refundsCreated],
+              ]
+                .map(([n, v]) => `<div class="stat"><small>${n}</small><b>${v}</b></div>`)
+                .join('')
+            : '<div class="vazio">Gateway fora do ar.</div>',
+        );
+      }
+
+      // ------------------------------------------------------------------ caos
+      const CAOS_NORMAL = {
+        webhookDelayMs: 200,
+        duplicateWebhooks: false,
+        reverseWebhookOrder: false,
+        loseResponses: false,
+        refundFailures: 0,
+        slowResponseMs: 5000,
+      };
+      function caosDaTela() {
+        return {
+          webhookDelayMs: Number($('webhookDelayMs').value),
+          refundFailures: Number($('refundFailures').value),
+          duplicateWebhooks: $('duplicateWebhooks').checked,
+          reverseWebhookOrder: $('reverseWebhookOrder').checked,
+          loseResponses: $('loseResponses').checked,
+        };
+      }
+      function caosNaTela(c) {
+        for (const k of ['duplicateWebhooks', 'reverseWebhookOrder', 'loseResponses'])
+          $(k).checked = !!c[k];
+        $('webhookDelayMs').value = c.webhookDelayMs;
+        $('refundFailures').value = c.refundFailures;
+      }
+      async function aplicarCaos(c) {
+        caosNaTela({ ...CAOS_NORMAL, ...c });
+        await gw('POST', '/v1/_chaos', { ...CAOS_NORMAL, ...c });
+      }
+
+      // ------------------------------------------------------------------ esperar algo acontecer
+      async function esperar(ler, condicao, segundos = 30) {
+        const fim = Date.now() + segundos * 1000;
+        for (;;) {
+          const v = await ler();
+          if (condicao(v)) return v;
+          if (Date.now() > fim)
+            throw new Error('demorou demais (veja se API, gateway e RabbitMQ estão ligados)');
+          await sleep(300);
+        }
+      }
+      const pedidoAtual = async (id) => (await api('GET', `/orders/${id}`)).body;
+      const pagamentoAtual = async (id) => (await api('GET', `/payments/${id}`)).body;
+      const notificacoes = async (id) =>
+        (await api('GET', `/orders/${id}/notifications`)).body || [];
+      const statsGateway = async () => (await gw('GET', '/v1/_stats')).body;
+
+      /** Acompanha os status de um pedido/pagamento e narra cada mudança. */
+      async function acompanhar(ler, rotulo, finais, segundos = 30) {
+        let anterior = null;
+        return esperar(
+          async () => {
+            const v = await ler();
+            if (v && v.status !== anterior) {
+              if (anterior)
+                narrar(
+                  `${rotulo}: <b>${NOMES[anterior]}</b> → <b>${NOMES[v.status]}</b>`,
+                  finais.includes(v.status) ? 'ok' : 'passo',
+                );
+              anterior = v.status;
+            }
+            return v;
+          },
+          (v) => v && finais.includes(v.status),
+          segundos,
+        );
+      }
+
+      // ------------------------------------------------------------------ cenários guiados
+      const CENARIOS = [
+        {
+          titulo: '1. Compra feliz',
+          desc: 'Pedido, pagamento aprovado por webhook e notificação.',
+          async rodar() {
+            await aplicarCaos({ webhookDelayMs: 1500 });
+            const p = await criarProduto('Fone Bluetooth', 19990, 5);
+            narrar('Criei o produto <b>Fone Bluetooth</b> com 5 unidades.');
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            narrar(
+              `Pedido <b>${curto(o.id)}</b> criado: o estoque já foi <b>reservado</b> na mesma transação (5 → 4).`,
+            );
+            const pg = await pagar(o.id, 'pm_ok');
+            narrar(
+              `Paguei com cartão aprovado. A API respondeu <b>${pg.status} Accepted</b>: "anotado, o resultado vem depois".`,
+            );
+            narrar(
+              'Agora a API espera o <b>webhook</b> do gateway (atrasei 1,5 s de propósito para dar para ver).',
+              'alerta',
+            );
+            await acompanhar(() => pedidoAtual(o.id), 'Pedido', ['PAID']);
+            await esperar(
+              () => notificacoes(o.id),
+              (n) => n.length > 0,
+            );
+            narrar(
+              'O evento <b>order.paid</b> saiu pelo outbox, passou pelo RabbitMQ e o módulo de notificações avisou o cliente. Veja a mensagem no card do pedido.',
+              'ok',
+            );
+          },
+        },
+        {
+          titulo: '2. Cartão recusado',
+          desc: 'O pagamento falha, mas o pedido continua pagável.',
+          async rodar() {
+            await aplicarCaos({});
+            const p = await criarProduto('Mochila', 15900, 3);
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            narrar(
+              `Pedido <b>${curto(o.id)}</b> criado. Vou pagar com um cartão que o banco recusa.`,
+            );
+            const pg1 = await pagar(o.id, 'pm_declined');
+            await acompanhar(() => pagamentoAtual(pg1.body.id), 'Pagamento 1', ['FAILED']);
+            narrar(
+              'Pagamento recusado. Repare: o pedido <b>continua aguardando pagamento</b>, e o cliente recebeu um aviso.',
+              'alerta',
+            );
+            const pg2 = await pagar(o.id, 'pm_ok');
+            narrar(
+              'O cliente tentou de novo com outro cartão: isso cria um <b>novo</b> pagamento.',
+            );
+            await acompanhar(() => pagamentoAtual(pg2.body.id), 'Pagamento 2', ['SUCCEEDED']);
+            await acompanhar(() => pedidoAtual(o.id), 'Pedido', ['PAID']);
+            narrar(
+              'Pago na segunda tentativa. A regra "um pagamento ativo por pedido" não atrapalhou, porque o recusado não conta.',
+              'ok',
+            );
+          },
+        },
+        {
+          titulo: '3. Clique duplo no pagar',
+          desc: '10 cliques ao mesmo tempo. Quantas cobranças?',
+          async rodar() {
+            await aplicarCaos({});
+            const p = await criarProduto('Teclado', 29990, 3);
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            const antes = await statsGateway();
+            const k = chave('clique-duplo');
+            narrar(
+              `Pedido <b>${curto(o.id)}</b>. Agora 10 cliques simultâneos em "pagar", todos com a mesma Idempotency-Key.`,
+            );
+            const rs = await Promise.all(Array.from({ length: 10 }, () => pagar(o.id, 'pm_ok', k)));
+            const c202 = rs.filter((r) => r.status === 202).length,
+              c409 = rs.filter((r) => r.status === 409).length;
+            const ids = new Set(rs.filter((r) => r.status === 202).map((r) => r.body.id));
+            narrar(
+              `Respostas: <b>${c202}× 202</b> (aceito) e <b>${c409}× 409</b> ("ainda processando, tente de novo"). Pagamentos distintos: <b>${ids.size}</b>.`,
+            );
+            await acompanhar(() => pedidoAtual(o.id), 'Pedido', ['PAID']);
+            const depois = await statsGateway();
+            const cob = depois.chargesCreated - antes.chargesCreated;
+            narrar(
+              `Cobranças no gateway: <b>${cob}</b>. 10 cliques → ${cob} cobrança. 🎯`,
+              cob === 1 ? 'ok' : 'erro',
+            );
+            narrar(
+              'Lição: idempotência é o botão do elevador. Apertar 10 vezes chama uma vez.',
+              'licao',
+            );
+          },
+        },
+        {
+          titulo: '4. Overselling',
+          desc: '100 pessoas querem 10 unidades: ingênuo × atômico.',
+          async rodar() {
+            for (const estrategia of ['naive', 'atomic']) {
+              const p = await criarProduto(`Último lote (${estrategia})`, 9990, 10);
+              narrar(
+                `Estratégia <b>${estrategia}</b>: produto com 10 unidades e <b>100 compras ao mesmo tempo</b>...`,
+              );
+              const rs = await Promise.all(
+                Array.from({ length: 100 }, () =>
+                  comprar(p.id, 1, { estrategia, silencioso: true }),
+                ),
+              );
+              const vendidos = rs.filter((r) => r.status === 201).length;
+              const final = (await api('GET', `/products/${p.id}`)).body.stock;
+              const fecha = vendidos + final === 10;
+              narrar(
+                `<b>${estrategia}</b>: vendidos <b>${vendidos}</b>, estoque final <b>${final}</b>. ${vendidos > 10 ? `Vendeu ${vendidos - 10} a mais do que tinha! 😱` : 'Exatamente 10. ✅'} A conta fecha? <b>${fecha ? 'sim' : 'NÃO'}</b>`,
+                vendidos > 10 ? 'erro' : 'ok',
+              );
+            }
+            narrar(
+              'Lição: ler, calcular e gravar (naive) perde atualizações. O UPDATE com "WHERE stock >= qtd" (atomic) faz tudo numa operação só.',
+              'licao',
+            );
+          },
+        },
+        {
+          titulo: '5. Webhooks bagunçados',
+          desc: 'Duplicados e fora de ordem. O estado fica certo?',
+          async rodar() {
+            await aplicarCaos({
+              duplicateWebhooks: true,
+              reverseWebhookOrder: true,
+              webhookDelayMs: 800,
+            });
+            narrar(
+              'Liguei o caos: cada webhook chega <b>2 vezes</b> e o "aprovado" chega <b>antes</b> do "processando".',
+              'alerta',
+            );
+            const p = await criarProduto('Cadeira gamer', 89900, 2);
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            const antes = await statsGateway();
+            await pagar(o.id, 'pm_ok');
+            await acompanhar(() => pedidoAtual(o.id), 'Pedido', ['PAID']);
+            await sleep(2500);
+            const entregues = (await statsGateway()).webhookDeliveries - antes.webhookDeliveries;
+            const n = (await notificacoes(o.id)).length;
+            narrar(
+              `O gateway entregou <b>${entregues} webhooks</b> para 1 pagamento. Notificações para o cliente: <b>${n}</b>.`,
+              n === 1 ? 'ok' : 'erro',
+            );
+            narrar(
+              'Lição: cada evento tem um id (duplicados são descartados) e estados finais nunca mudam (o "processando" atrasado é ignorado).',
+              'licao',
+            );
+            await aplicarCaos({});
+          },
+        },
+        {
+          titulo: '6. Resposta perdida na rede',
+          desc: 'O gateway cobra, mas a resposta some.',
+          async rodar() {
+            await aplicarCaos({ loseResponses: true, webhookDelayMs: 4000 });
+            narrar(
+              'Caos: o gateway <b>cria a cobrança</b>, mas derruba a conexão sem responder.',
+              'alerta',
+            );
+            const p = await criarProduto('Monitor', 129900, 2);
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            const pg = await pagar(o.id, 'pm_ok');
+            narrar(
+              `A API tentou 3 vezes, sem resposta. Status do pagamento: <b>${NOMES[pg.body.status]}</b>, sem número de cobrança.`,
+            );
+            narrar(
+              'A API <b>não</b> marcou como recusado: a cobrança pode existir! Marcar como falha faria o cliente pagar de novo.',
+              'alerta',
+            );
+            await aplicarCaos({ webhookDelayMs: 4000 });
+            await acompanhar(() => pagamentoAtual(pg.body.id), 'Pagamento', ['SUCCEEDED']);
+            narrar(
+              'O webhook chegou e resolveu a dúvida: estava aprovado. Timeout não é falha: é resultado desconhecido.',
+              'ok',
+            );
+          },
+        },
+        {
+          titulo: '7. Pagou depois do prazo',
+          desc: 'Pedido expira, o pagamento chega atrasado: reembolso automático.',
+          async rodar() {
+            await aplicarCaos({ webhookDelayMs: 9000 });
+            const p = await criarProduto('Tênis', 34990, 2);
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            await pagar(o.id, 'pm_ok');
+            narrar(
+              `Pedido <b>${curto(o.id)}</b> pago, mas o banco vai demorar ~9 s para confirmar.`,
+            );
+            await envelhecer(o.id);
+            narrar(
+              '⏰ Simulei que o cliente está no checkout há 20 minutos. O job de expiração roda a cada poucos segundos...',
+              'alerta',
+            );
+            await acompanhar(() => pedidoAtual(o.id), 'Pedido', ['CANCELLED'], 40);
+            narrar('Pedido cancelado e o estoque voltou. Mas o pagamento ainda está a caminho...');
+            const pgId = estado.pagamentos[o.id][0];
+            await acompanhar(() => pagamentoAtual(pgId), 'Pagamento', ['REFUNDED'], 40);
+            narrar(
+              'O webhook chegou com o pedido já cancelado: o pagamento virou <b>reembolso pendente</b>, um evento foi publicado e o consumidor de reembolsos devolveu o dinheiro.',
+              'ok',
+            );
+            narrar(
+              'Lição: o webhook não chama o gateway dentro da transação. Ele publica um evento, e a fila cuida do resto.',
+              'licao',
+            );
+            await aplicarCaos({});
+          },
+        },
+        {
+          titulo: '8. Reembolso com o gateway fora',
+          desc: 'Retry com backoff até desistir e ir para a DLQ.',
+          async rodar() {
+            await aplicarCaos({ webhookDelayMs: 7000, refundFailures: 1000 });
+            narrar('Caos: <b>todo</b> pedido de reembolso ao gateway vai falhar.', 'alerta');
+            const p = await criarProduto('Relógio', 49990, 2);
+            const o = (await comprar(p.id)).body;
+            destaque = o.id;
+            await pagar(o.id, 'pm_ok');
+            await envelhecer(o.id);
+            await acompanhar(() => pedidoAtual(o.id), 'Pedido', ['CANCELLED'], 40);
+            const pgId = estado.pagamentos[o.id][0];
+            await acompanhar(() => pagamentoAtual(pgId), 'Pagamento', ['REFUND_PENDING'], 40);
+            narrar(
+              'Agora o consumidor tenta reembolsar: falha, espera 0,5 s, 1 s, 2 s, 4 s... Olhe a fila <b>payments.refunds.retry</b>.',
+              'alerta',
+            );
+            await esperar(
+              async () =>
+                (await (await fetch('/bastidores')).json()).filas.find(
+                  (f) => f.nome === 'payments.refunds.dlq',
+                ),
+              (f) => f && f.mensagens > 0,
+              60,
+            );
+            narrar(
+              'Esgotou as tentativas: a mensagem foi para a <b>payments.refunds.dlq</b> (em vermelho na direita). O pagamento continua "reembolso pendente".',
+              'erro',
+            );
+            narrar(
+              'Lição: nada é descartado em silêncio. A DLQ guarda a mensagem com o motivo, para alguém investigar e reprocessar.',
+              'licao',
+            );
+            await aplicarCaos({});
+          },
+        },
+      ];
+
+      function desenharCenarios() {
+        $('cenarios').innerHTML = CENARIOS.map(
+          (c, i) =>
+            `<button class="btn cenario" data-cenario="${i}"><b>${c.titulo}</b><small>${c.desc}</small></button>`,
+        ).join('');
+      }
+
+      let rodando = false;
+      async function rodarCenario(i) {
+        if (rodando) return;
+        rodando = true;
+        const botoes = document.querySelectorAll('[data-cenario]');
+        botoes.forEach((b) => (b.disabled = true));
+        botoes[i].classList.add('rodando');
+        narrar(`<b>▶ ${CENARIOS[i].titulo}</b>`, 'licao');
+        try {
+          await CENARIOS[i].rodar();
+          narrar(`<b>✔ Fim do cenário.</b>`, 'ok');
+        } catch (e) {
+          narrar(`Algo deu errado: ${e.message}`, 'erro');
+          await aplicarCaos({}).catch(() => {});
+        } finally {
+          rodando = false;
+          botoes.forEach((b) => {
+            b.disabled = false;
+            b.classList.remove('rodando');
+          });
+        }
+      }
+
+      // ------------------------------------------------------------------ eventos da tela
+      document.addEventListener('click', async (e) => {
+        const t = e.target.closest('button');
+        if (!t) return;
+        try {
+          if (t.dataset.cenario) return rodarCenario(Number(t.dataset.cenario));
+          if (t.dataset.comprar) {
+            const r = await comprar(t.dataset.comprar);
+            if (r.status === 201) {
+              destaque = r.body.id;
+              narrar(`Pedido <b>${curto(r.body.id)}</b> criado e estoque reservado.`);
+            } else narrar(`Não deu para comprar: ${r.body?.message}`, 'erro');
+          }
+          if (t.dataset.pagar) {
+            const cartao = cartaoEscolhido[t.dataset.pagar] || 'pm_ok';
+            const r = await pagar(t.dataset.pagar, cartao);
+            narrar(
+              r.status === 202
+                ? `Pagamento enviado (${CARTOES[cartao]}): <b>202</b>, aguardando o webhook...`
+                : `Pagamento recusado pela API: ${r.body?.message}`,
+              r.status === 202 ? 'passo' : 'erro',
+            );
+          }
+          if (t.dataset.duplo) {
+            const k = chave('duplo');
+            const rs = await Promise.all(
+              Array.from({ length: 10 }, () =>
+                pagar(t.dataset.duplo, cartaoEscolhido[t.dataset.duplo] || 'pm_ok', k),
+              ),
+            );
+            const ids = new Set(rs.filter((r) => r.status === 202).map((r) => r.body.id));
+            narrar(
+              `10 cliques com a mesma chave: ${rs.filter((r) => r.status === 202).length}× 202, ${rs.filter((r) => r.status === 409).length}× 409, <b>${ids.size} pagamento</b>.`,
+              'ok',
+            );
+          }
+          if (t.dataset.envelhecer) {
+            await envelhecer(t.dataset.envelhecer);
+            narrar(
+              `⏰ Pedido <b>${curto(t.dataset.envelhecer)}</b> "abandonado" há 20 min. O job de expiração vai cancelá-lo em alguns segundos.`,
+              'alerta',
+            );
+          }
+        } catch (err) {
+          narrar(`Erro: ${err.message}`, 'erro');
+        }
+        atualizar();
+      });
+      document.addEventListener('change', (e) => {
+        if (e.target.dataset.cartao) cartaoEscolhido[e.target.dataset.cartao] = e.target.value;
+      });
+      $('formProduto').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        try {
+          const p = await criarProduto(
+            f.get('nome'),
+            Math.round(Number(f.get('preco')) * 100),
+            Number(f.get('estoque')),
+          );
+          narrar(`Produto <b>${p.name}</b> criado com ${p.stock} unidades.`);
+        } catch (err) {
+          narrar(err.message, 'erro');
+        }
+      });
+      $('aplicarCaos').onclick = async () => {
+        await aplicarCaos(caosDaTela());
+        narrar('Caos aplicado no gateway.', 'alerta');
+      };
+      $('normalizar').onclick = async () => {
+        await aplicarCaos({});
+        narrar('Gateway de volta ao normal.', 'ok');
+      };
+      $('limparNarrador').onclick = () => {
+        $('narrador').innerHTML =
+          '<div class="vazio">Escolha um cenário acima, ou use a loja à vontade.</div>';
+      };
+      $('limpar').onclick = () => {
+        estado.produtos = [];
+        estado.pedidos = [];
+        estado.pagamentos = {};
+        salvar();
+        atualizar();
+      };
+
+      desenharCenarios();
+      aplicarCaos({}).catch(() => {});
+      atualizar();
+      setInterval(() => {
+        atualizar().catch(() => {});
+      }, 1000);
+    </script>
+  </body>
+</html>

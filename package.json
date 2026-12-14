@@ -25,7 +25,9 @@
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run build && npm test",
     "gateway": "tsx tools/fake-gateway/main.ts",
     "lab:payments": "tsx scripts/payments-lab.ts",
-    "lab:outbox": "tsx scripts/outbox-lab.ts"
+    "lab:outbox": "tsx scripts/outbox-lab.ts",
+    "demo": "tsx tools/playground/demo.ts",
+    "playground": "tsx tools/playground/server.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
